@@ -1,0 +1,14 @@
+# Versions. Kubernetes follows the LFS258 course (v1.35.2 since June 2026).
+kubernetes_version: "1.35.2"
+cilium_version: "1.19.12"
+cilium_cli_version: "0.20.3"
+
+# The usual 192.168.0.0/16 contains the LAN (192.168.2.0/24) and must not be
+# used here: the pods would shadow the nodes, the router and the DNS server.
+pod_subnet: "10.200.0.0/16"
+
+# Alias of the API endpoint, as used in the course.
+control_plane_alias: k8scp
+
+# Allow normal pods on cp as well, so both nodes run workloads.
+untaint_control_plane: true

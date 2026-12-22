@@ -1,0 +1,11 @@
+---
+# All lab nodes are listed, including those that --with-ha may add later.
+- name: Add the lab nodes to /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} LFS258 LAB"
+    block: |
+      {{ lab_hosts['cp'] }} {{ control_plane_alias }}
+      {% for name, ip in lab_hosts.items() %}
+      {{ ip }} {{ name }}
+      {% endfor %}

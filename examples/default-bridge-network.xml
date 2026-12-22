@@ -1,0 +1,7 @@
+<!-- libvirt network "default" attached to an existing Linux bridge on the KVM
+     host. Change br0 to the name of your bridge. See "Network" in README.md. -->
+<network>
+  <name>default</name>
+  <forward mode='bridge'/>
+  <bridge name='br0'/>
+</network>

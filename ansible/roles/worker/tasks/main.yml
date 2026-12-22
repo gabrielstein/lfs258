@@ -1,0 +1,32 @@
+---
+- name: Check whether the node has joined
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+
+- name: Join the cluster
+  when: not kubelet_conf.stat.exists
+  block:
+    - name: Create a join command on the control plane
+      ansible.builtin.command: kubeadm token create --print-join-command
+      delegate_to: "{{ groups['control_plane'][0] }}"
+      register: join_command
+      changed_when: true
+      no_log: true
+
+    - name: Run the join command
+      ansible.builtin.command: "{{ join_command.stdout | trim }}"
+      register: kubeadm_join
+      failed_when: false
+      changed_when: true
+      no_log: true  # the command contains the join token
+
+    - name: Clean up after a failed join, so that the next run can retry
+      ansible.builtin.command: kubeadm reset --force
+      changed_when: true
+      when: kubeadm_join.rc != 0
+
+    - name: Stop if the join failed
+      ansible.builtin.fail:
+        msg: "{{ kubeadm_join.stderr }}"
+      when: kubeadm_join.rc != 0

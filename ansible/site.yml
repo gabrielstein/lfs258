@@ -1,0 +1,80 @@
+---
+- name: Prepare all VMs
+  hosts: all
+  become: true
+  gather_facts: false
+  pre_tasks:
+    - name: Wait for SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+
+    # Exit code 2 means "finished with recoverable warnings".
+    - name: Wait for cloud-init to finish
+      ansible.builtin.command: cloud-init status --wait
+      register: cloud_init
+      changed_when: false
+      failed_when: cloud_init.rc not in [0, 2]
+
+    - name: Check whether this VM has been prepared before
+      ansible.builtin.stat:
+        path: /etc/lfs258-prepared
+      register: prepared
+
+    # Never touch a prepared VM again. The labs change /etc/hosts, the apt
+    # repository and the Kubernetes version, and that work has to survive.
+    - name: Skip VMs that are already prepared
+      ansible.builtin.meta: end_host
+      when: prepared.stat.exists
+
+    - name: Gather facts
+      ansible.builtin.setup:
+  roles:
+    - role: common
+    - role: node
+      when: "'proxy' not in group_names"
+  post_tasks:
+    - name: Mark the VM as prepared
+      ansible.builtin.copy:
+        dest: /etc/lfs258-prepared
+        content: "Prepared by the lfs258 lab playbook. Do not remove.\n"
+        mode: "0644"
+
+- name: Create the control plane
+  hosts: control_plane
+  become: true
+  gather_facts: false
+  roles:
+    - role: control_plane
+
+- name: Join the worker
+  hosts: workers
+  become: true
+  gather_facts: false
+  roles:
+    - role: worker
+
+- name: Check the cluster
+  hosts: control_plane
+  become: true
+  gather_facts: false
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  tasks:
+    - name: Wait until the nodes are Ready
+      ansible.builtin.command: >-
+        kubectl wait --for=condition=Ready --timeout=300s
+        node/{{ (groups['control_plane'] + groups['workers']) | join(' node/') }}
+      changed_when: false
+
+    - name: Wait for CoreDNS
+      ansible.builtin.command: kubectl -n kube-system rollout status deployment/coredns --timeout=300s
+      changed_when: false
+
+    - name: List the nodes
+      ansible.builtin.command: kubectl get nodes -o wide
+      register: node_list
+      changed_when: false
+
+    - name: Show the nodes
+      ansible.builtin.debug:
+        var: node_list.stdout_lines
